@@ -12,6 +12,8 @@ export default function StudentDashboard() {
   const [scanning, setScanning] = useState(false);
   const scannerRef = useRef(null);
 
+  const fileRef = useRef(null);
+
   useEffect(() => {
     if (tab === "history") fetchHistory();
     if (tab === "scan" && !scanning) startScanner();
@@ -41,10 +43,14 @@ export default function StudentDashboard() {
   const onScanSuccess = async (decodedText) => {
     stopScanner();
     setScanError("");
+    await submitToken(decodedText);
+  };
+
+  const submitToken = async (token) => {
     try {
       const { latitude, longitude } = await getLocation();
       const { data } = await API.post("/attendance/mark", {
-        qr_token: decodedText,
+        qr_token: token,
         device_id: getDeviceId(),
         latitude,
         longitude,
@@ -52,6 +58,21 @@ export default function StudentDashboard() {
       setScanResult({ success: true, message: data.message, subject: data.subject });
     } catch (err) {
       setScanResult({ success: false, message: err.response?.data?.detail || err.message });
+    }
+  };
+
+  const onUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    stopScanner();
+    setScanResult(null);
+    const { Html5Qrcode } = await import("html5-qrcode");
+    const reader = new Html5Qrcode("qr-upload-region");
+    try {
+      const result = await reader.scanFile(file, true);
+      await submitToken(result);
+    } catch {
+      setScanResult({ success: false, message: "Could not read QR from image" });
     }
   };
 
@@ -83,7 +104,17 @@ export default function StudentDashboard() {
       {tab === "scan" && (
         <div style={styles.card}>
           <h3>Scan Attendance QR Code</h3>
-          {!scanResult && <div id="qr-reader" style={{ width: "100%" }} />}
+          {!scanResult && (
+            <>
+              <div id="qr-reader" style={{ width: "100%" }} />
+              <div id="qr-upload-region" style={{ display: "none" }} />
+              <div style={{ textAlign: "center", margin: "16px 0", color: "#94a3b8" }}>— or —</div>
+              <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onUpload} />
+              <button style={{ ...styles.btn, width: "100%", background: "#0f172a" }} onClick={() => fileRef.current.click()}>
+                📁 Upload QR Screenshot
+              </button>
+            </>
+          )}
           {scanResult && (
             <div style={{ ...styles.resultBox, background: scanResult.success ? "#f0fff4" : "#fff5f5", border: `2px solid ${scanResult.success ? "#38a169" : "#e53e3e"}` }}>
               <div style={{ fontSize: 40 }}>{scanResult.success ? "✅" : "❌"}</div>

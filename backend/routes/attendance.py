@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from database import get_db, Session, User, Attendance
 from models.schemas import AttendanceMark
 from middleware.auth import require_role
-from middleware.location import haversine_distance
 import os
 
 router = APIRouter(prefix="/attendance", tags=["Attendance"])
@@ -21,12 +20,7 @@ CAMPUS_RADIUS = float(os.getenv("CAMPUS_RADIUS_METERS", 500))
 async def mark_attendance(payload: AttendanceMark, db: AsyncSession = Depends(get_db), user=Depends(require_role("student"))):
     now = datetime.now(timezone.utc)
 
-    # 1. Location check
-    dist = haversine_distance(payload.latitude, payload.longitude, CAMPUS_LAT, CAMPUS_LNG)
-    if dist > CAMPUS_RADIUS:
-        raise HTTPException(403, f"You are {dist:.0f}m away from campus. Must be within {CAMPUS_RADIUS:.0f}m")
 
-    # 2. Find valid session by QR token
     session = await db.scalar(select(Session).where(Session.qr_token == payload.qr_token))
     if not session:
         raise HTTPException(404, "Invalid QR code")
